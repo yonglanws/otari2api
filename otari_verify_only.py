@@ -12,8 +12,10 @@ from http.cookiejar import CookieJar
 
 BASE = "https://otari.ai/api/v1"
 SHIM = "http://127.0.0.1:7777/api/mail"
-EMAIL = sys.argv[1] if len(sys.argv) > 1 else "pottereliyah3342@outlook.com"
-PW = sys.argv[2] if len(sys.argv) > 2 else "Ota@001#Wushuo2026"
+EMAIL = sys.argv[1] if len(sys.argv) > 1 else ""
+PW = sys.argv[2] if len(sys.argv) > 2 else ""
+if not EMAIL or not PW:
+    raise SystemExit("usage: otari_verify_only.py <email> <password>")
 
 
 def read_rt(email, path="/tmp/kami_4col.txt"):
