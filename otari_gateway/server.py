@@ -298,8 +298,10 @@ class Handler(BaseHTTPRequestHandler):
             key = account["api_key"]
             tried.add(key)
             proxy = self.proxies.pick()
+            # path is "/v1/..." while upstream_base already ends with "/api/v1"
+            upstream_path = path[3:] if path.startswith("/v1") else path
             req = urllib.request.Request(
-                self._upstream_base() + path, data=raw, method="POST",
+                self._upstream_base() + upstream_path, data=raw, method="POST",
                 headers=up_headers(key, cfg, extra))
             try:
                 try:
