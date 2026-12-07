@@ -1,0 +1,13 @@
+services:
+  otari-gateway:
+    build: .
+    container_name: otari-gateway
+    ports:
+      - "8077:8077"
+    volumes:
+      - /vol1/1000/santai/otari:/data
+    environment:
+      GW_KEY: "q"
+      GW_ADMIN_PASSWORD: "q"
+      GW_BALANCE_REFRESH_MIN: "30"
+    restart: unless-stopped

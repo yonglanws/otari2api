@@ -1,0 +1,19 @@
+# credentials and runtime state — never commit
+accounts.jsonl
+progress.json
+pending_recover.txt
+gateway.json
+gateway_state.json
+kami*.txt
+*.log
+*.png
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# editor
+.vscode/
+.idea/
+.DS_Store
