@@ -1,16 +1,17 @@
-# Otari Gateway
+# Otari2API
 
-面向 [otari.ai](https://otari.ai) 的 OpenAI 兼容 API 聚合网关。
+面向 [otari.ai](https://otari.ai) 的 OpenAI 兼容 API 聚合网关，仓库同时包含批量注册流水线。
 
-`otari_gateway` 把多个 `otk_` API Key 组成一个可观测、可调度的 Key 池，对外只暴露一个
-OpenAI 兼容端点。它主要解决三件事：
+**注册流水线**（`otari_*.py`）：通过无头 Chrome 获取 AWS WAF token，批量注册账号、
+轮询邮箱完成验证并提取 `otk_` Key。它与网关互相独立，运行网关不需要它。
+
+**Otari2API 网关**（`otari_gateway/`）：把多个 `otk_` Key 组成一个可观测、可调度的
+Key 池，对外只暴露一个 OpenAI 兼容端点。它主要解决三件事：
 
 - **多 Key 池化** —— 客户端只配置一个 `base_url`，网关负责选 Key、换 Key、限流和隔离故障。
 - **稳定性与成本** —— 熔断、降级、冷却、重试避免坏 Key 拖垮整体；会话粘性和
   `prompt_cache_key` 提高上游 prefix cache 命中率，减少重复计费。
 - **可运维** —— WebUI 看板、余额刷新、状态持久化、健康检查；重启后冷却、绑定和统计不丢。
-
-仓库根目录同时保留了批量注册脚本（`otari_*.py`）。它们与网关互相独立，运行网关不需要它们。
 
 > **免责声明** —— 仅供研究与互操作性测试。请遵守目标服务的服务条款和当地法律，
 > 使用后果由你自行承担。
