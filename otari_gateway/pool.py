@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
 import random
 import threading
@@ -69,6 +70,7 @@ class Pool:
         self.strategy_override = None
         self.dirty = False
         self._save_lock = threading.Lock()
+        self._accounts_lock = threading.Lock()
 
     # ---------------------------------------------------------------- loading
     def reload(self):
@@ -141,6 +143,95 @@ class Pool:
                 os.replace(tmp, path)
         except OSError as exc:
             log.warning("state: cannot save %s: %s", path, exc)
+
+    def add_accounts(self, candidates):
+        """Append account records to the JSONL file and hot-reload.
+
+        ``candidates`` is a list of dicts (or a single dict). ``api_key`` is
+        required; ``email``, ``password`` and ``balance`` are optional.
+        Duplicate api_keys are skipped, never overwritten. Returns a summary
+        with ``added`` / ``skipped`` / ``errors`` / ``total``.
+        """
+        if isinstance(candidates, dict):
+            candidates = [candidates]
+        result = {"added": 0, "skipped": 0, "errors": []}
+        with self._accounts_lock:
+            self.reload()
+            with self.lock:
+                existing = set(self.by_key)
+            valid = []
+            for index, item in enumerate(candidates):
+                if not isinstance(item, dict):
+                    result["errors"].append({
+                        "index": index, "error": "account must be a JSON object"})
+                    continue
+                key = str(item.get("api_key") or "").strip()
+                if not key:
+                    result["errors"].append({"index": index, "error": "api_key is required"})
+                    continue
+                if len(key) > 512:
+                    result["errors"].append({"index": index, "error": "api_key is too long"})
+                    continue
+                if key in existing:
+                    result["skipped"] += 1
+                    continue
+                account = {"api_key": key}
+                email = item.get("email")
+                if email is not None:
+                    if not isinstance(email, str):
+                        result["errors"].append({"index": index, "error": "email must be a string"})
+                        continue
+                    if email.strip():
+                        account["email"] = email.strip()
+                password = item.get("password")
+                if password is not None:
+                    if not isinstance(password, str):
+                        result["errors"].append({"index": index, "error": "password must be a string"})
+                        continue
+                    if password:
+                        account["password"] = password
+                balance = item.get("balance")
+                if balance not in (None, ""):
+                    try:
+                        value = float(balance)
+                    except (TypeError, ValueError):
+                        result["errors"].append({"index": index, "error": "balance must be a number"})
+                        continue
+                    if not math.isfinite(value):
+                        result["errors"].append({"index": index,
+                                                 "error": "balance must be a finite number"})
+                        continue
+                    account["balance"] = value
+                valid.append(account)
+                existing.add(key)
+            if valid:
+                path = self.cfg["accounts_path"]
+                written = 0
+                try:
+                    parent = os.path.dirname(os.path.abspath(path))
+                    if parent:
+                        os.makedirs(parent, exist_ok=True)
+                    with open(path, "a+", encoding="utf-8") as fh:
+                        fh.seek(0, os.SEEK_END)
+                        size = fh.tell()
+                        if size:
+                            fh.seek(size - 1)
+                            if fh.read(1) != "\n":
+                                fh.write("\n")
+                        for account in valid:
+                            fh.write(json.dumps(account, ensure_ascii=False) + "\n")
+                        fh.flush()
+                        os.fsync(fh.fileno())
+                    written = len(valid)
+                except OSError as exc:
+                    log.warning("accounts: cannot append to %s: %s", path, exc)
+                    result["errors"].append({
+                        "index": None, "error": f"cannot write accounts file: {exc}"})
+                result["added"] = written
+                self.mtime = 0
+                self.reload()
+            result["total"] = len(self.accounts)
+        return result
 
     def load_state(self):
         path = self.cfg["state_path"]

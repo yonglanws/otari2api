@@ -22,8 +22,8 @@ STRATEGIES = ("weighted", "round_robin", "sequential")
 
 DEFAULTS = {
     # ---- server ----
-    "api_key": "q",
-    "admin_password": "q",
+    "api_key": "",
+    "admin_password": "",
     "host": "0.0.0.0",
     "port": 8077,
     "max_body_bytes": 64 * 1024 * 1024,
@@ -236,7 +236,11 @@ def validate_config(cfg):
         pass
 
     for key in ("api_key", "admin_password"):
-        if str(cfg.get(key) or "") in ("", "q", "change-me"):
+        value = str(cfg.get(key) or "")
+        if not value:
+            errors.append(
+                f"{key} is required; set it in gateway.json or the matching environment variable")
+        elif value in ("q", "change-me"):
             warnings.append(f"{key} uses a placeholder value; set a strong secret")
 
     accounts = cfg.get("accounts_path")

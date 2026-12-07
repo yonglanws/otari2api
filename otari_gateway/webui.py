@@ -36,7 +36,7 @@ padding:15px 16px;backdrop-filter:var(--glass);overflow:hidden;transition:.2s}
 .card .v small{font-size:12px;color:var(--dim);font-weight:400;margin-left:4px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;
 margin-bottom:18px;backdrop-filter:var(--glass);overflow:hidden}
-.panel h2{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:0;
+.panel h2{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13.5px;margin:0;
 padding:13px 18px;border-bottom:1px solid var(--line);font-weight:600;color:#cdd8ee}
 .panel h2 .sub{color:var(--dim);font-weight:400;font-size:12px;margin-left:auto}
 .panel .body{padding:16px 18px}
@@ -83,6 +83,30 @@ display:flex;align-items:center;justify-content:center;z-index:9}
 padding:30px;width:320px;backdrop-filter:var(--glass);box-shadow:0 30px 80px rgba(0,0,0,.5)}
 #login h3{margin:0 0 6px;font-size:17px}
 #login p{margin:0 0 16px;color:var(--dim);font-size:12.5px}
+#search{width:170px;padding:5px 10px;font-size:12px}
+.modal{position:fixed;inset:0;background:rgba(5,8,14,.8);backdrop-filter:blur(8px);
+display:flex;align-items:center;justify-content:center;z-index:20}
+.modal-box{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+padding:22px;width:min(560px,92vw);max-height:90vh;overflow:auto;backdrop-filter:var(--glass);
+box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.modal-box h3{margin:0 0 14px;font-size:16px}
+.modal-box label{display:block;color:var(--dim);font-size:12px;margin:10px 0 5px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tab{background:none;border:1px solid var(--line);color:var(--dim);padding:5px 14px;
+border-radius:8px;font-size:12.5px}
+.tab.active{background:rgba(96,165,250,.15);border-color:rgba(96,165,250,.5);color:#cfe0ff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.err{color:var(--err);font-size:12px;min-height:16px;margin-top:8px}
+.hint{color:var(--dim);font-size:12px;margin:0 0 8px}
+.toast{position:fixed;right:22px;bottom:22px;padding:10px 16px;border-radius:10px;
+background:rgba(22,28,44,.95);border:1px solid var(--line);color:var(--txt);font-size:13px;
+opacity:0;transform:translateY(8px);transition:.2s;z-index:30;pointer-events:none;max-width:80vw}
+.toast.show{opacity:1;transform:none}
+.toast.ok{border-color:rgba(52,211,153,.5);color:var(--ok)}
+.toast.err{border-color:rgba(248,113,113,.5);color:var(--err)}
+@media(max-width:640px){header{padding:12px 14px}main{padding:16px 14px 40px}
+.grid2{grid-template-columns:1fr}}
 ::-webkit-scrollbar{width:9px;height:9px}
 ::-webkit-scrollbar-thumb{background:rgba(120,150,220,.2);border-radius:99px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -119,13 +143,16 @@ padding:30px;width:320px;backdrop-filter:var(--glass);box-shadow:0 30px 80px rgb
 <div class="body" style="padding:8px 14px"><svg class="spark" id="spark" preserveAspectRatio="none"></svg></div></div>
 
 <div class="panel"><h2>Key 池<span class="sub" id="pool_sub"></span>
+<input id="search" placeholder="搜索邮箱 / Key / 状态" oninput="renderPool()">
 <select id="strategy" style="width:auto;margin-left:12px;padding:4px 10px;font-size:12px"
  onchange="setStrategy()">
 <option value="weighted">加权抽签</option>
 <option value="round_robin">轮询</option>
 <option value="sequential">顺序耗尽</option>
 </select>
-<button style="margin-left:8px;padding:4px 12px;font-size:12px" onclick="refreshBalances()">刷新余额</button></h2>
+<button style="margin-left:8px;padding:4px 12px;font-size:12px" onclick="refreshBalances()">刷新余额</button>
+<button class="primary" style="margin-left:8px;padding:4px 12px;font-size:12px"
+ onclick="openAddAccount()">添加账号</button></h2>
 <div class="scroll"><table><thead><tr><th>#</th><th>邮箱</th><th>Key</th><th>余额</th><th>状态</th>
 <th>并发</th><th>权重</th><th>请求</th><th>错误</th><th>最后使用</th></tr></thead>
 <tbody id="pool"></tbody></table></div></div>
@@ -145,8 +172,42 @@ padding:30px;width:320px;backdrop-filter:var(--glass);box-shadow:0 30px 80px rgb
 <th>Key</th><th>状态</th><th>耗时</th></tr></thead><tbody id="log"></tbody></table></div></div>
 </main>
 
+<div id="addModal" class="modal" style="display:none">
+<div class="modal-box">
+<h3>添加账号</h3>
+<div class="tabs">
+<button id="tabSingle" class="tab active" onclick="switchTab('single')">单个添加</button>
+<button id="tabBulk" class="tab" onclick="switchTab('bulk')">批量导入</button>
+</div>
+<div id="singlePane">
+<label>API Key *</label>
+<input id="a_key" placeholder="otk_..." autocomplete="off">
+<div class="grid2">
+<div><label>邮箱</label><input id="a_email" placeholder="可选" autocomplete="off"></div>
+<div><label>密码</label><input id="a_password" type="password"
+ placeholder="可选，用于刷新余额" autocomplete="new-password"></div>
+</div>
+<label>余额</label>
+<input id="a_balance" type="number" step="0.0001" min="0" placeholder="可选，默认 0">
+<div id="a_err" class="err"></div>
+<div class="actions"><button onclick="closeAddAccount()">取消</button>
+<button class="primary" onclick="submitAccount()">添加</button></div>
+</div>
+<div id="bulkPane" style="display:none">
+<p class="hint">每行一个 JSON 对象，空行忽略。例如：
+<code>{"api_key":"otk_...","email":"a@x.com","password":"...","balance":0}</code></p>
+<textarea id="a_lines" rows="9"
+ placeholder='{"api_key":"otk_...","email":"a@x.com","password":"...","balance":0}'></textarea>
+<div id="b_err" class="err"></div>
+<div class="actions"><button onclick="closeAddAccount()">取消</button>
+<button class="primary" onclick="submitBulk()">导入</button></div>
+</div>
+</div></div>
+<div id="toast" class="toast"></div>
+
 <script>
 let GW=sessionStorage.getItem('gw_token')||'';
+let lastStats=null;
 function hdr(extra){return Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+GW},extra||{});}
 function esc(v){return String(v===undefined||v===null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function login(){
@@ -190,24 +251,140 @@ async function tick(){
     if(sel && document.activeElement!==sel) sel.value=d.pool.strategy;
     const up=d.stats.uptime_s;
     document.getElementById('sub').textContent='运行 '+Math.floor(up/3600)+'h'+Math.floor(up%3600/60)+'m · 更新于 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});
-    document.getElementById('pool').innerHTML=d.rows.map((r,i)=>{
-      const bal=parseFloat(r.balance||0);const pct=Math.min(100,bal/2*100);
-      return `<tr><td class="dim">${i+1}</td><td>${esc(r.email||'-')}</td>
-      <td class="mono">${esc(r.key)}</td>
-      <td><div style="display:flex;align-items:center;gap:8px">$${bal.toFixed(4)}
-      <div class="bar"><i style="width:${pct}%"></i></div></div></td>
-      <td><span class="badge ${badgeMap[r.status]||'b-ok'}">${labelMap[r.status]||esc(r.status)}</span></td>
-      <td>${r.in_flight||0}</td><td class="mono">${r.weight??'-'}</td>
-      <td>${r.reqs}</td><td>${r.errs}</td>
-      <td class="dim">${fmtTs(r.last_used)}</td></tr>`;}).join('');
-    document.getElementById('log').innerHTML=(d.log||[]).map(e=>`<tr>
-      <td class="dim">${fmtTs(e.ts)}</td><td>${esc(e.model||'-')}</td>
-      <td class="mono">${esc((e.key||'').slice(0,16))}…</td>
-      <td style="color:${e.status===200?'var(--ok)':'var(--err)'}">${e.status}</td>
-      <td class="dim">${e.ms?e.ms+'ms':'-'}</td></tr>`).join('');
+    lastStats=d;
+    renderPool();
+    renderLog(d.log||[]);
     spark(d.series||[]);
   }catch(e){document.getElementById('health').style.background='var(--err)';}
 }
+function renderPool(){
+  if(!lastStats)return;
+  const q=(document.getElementById('search').value||'').trim().toLowerCase();
+  const rows=(lastStats.rows||[]).filter(r=>{
+    if(!q)return true;
+    return [r.email,r.key,r.status,labelMap[r.status]||''].join(' ').toLowerCase().includes(q);
+  });
+  const tbody=document.getElementById('pool');
+  if(!rows.length){
+    tbody.innerHTML='<tr><td colspan="10" class="dim" style="text-align:center;padding:26px">'
+      +(q?'没有匹配的账号':'暂无账号，点击右上角「添加账号」')+'</td></tr>';
+    return;
+  }
+  tbody.innerHTML=rows.map((r,i)=>{
+    const bal=parseFloat(r.balance||0);const pct=Math.min(100,bal/2*100);
+    return `<tr><td class="dim">${i+1}</td><td>${esc(r.email||'-')}</td>
+    <td class="mono">${esc(r.key)}</td>
+    <td><div style="display:flex;align-items:center;gap:8px">$${bal.toFixed(4)}
+    <div class="bar"><i style="width:${pct}%"></i></div></div></td>
+    <td><span class="badge ${badgeMap[r.status]||'b-ok'}">${labelMap[r.status]||esc(r.status)}</span></td>
+    <td>${r.in_flight||0}</td><td class="mono">${r.weight??'-'}</td>
+    <td>${r.reqs}</td><td>${r.errs}</td>
+    <td class="dim">${fmtTs(r.last_used)}</td></tr>`;}).join('');
+}
+function renderLog(log){
+  document.getElementById('log').innerHTML=log.map(e=>`<tr>
+    <td class="dim">${fmtTs(e.ts)}</td><td>${esc(e.model||'-')}</td>
+    <td class="mono">${esc((e.key||'').slice(0,16))}…</td>
+    <td style="color:${e.status===200?'var(--ok)':'var(--err)'}">${e.status}</td>
+    <td class="dim">${e.ms?e.ms+'ms':'-'}</td></tr>`).join('');
+}
+let toastTimer=null;
+function toast(msg,ok=true){
+  const el=document.getElementById('toast');
+  el.textContent=msg;
+  el.className='toast show '+(ok?'ok':'err');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{el.className='toast';},3500);
+}
+function openAddAccount(){
+  document.getElementById('addModal').style.display='flex';
+  document.getElementById('a_err').textContent='';
+  document.getElementById('b_err').textContent='';
+  switchTab('single');
+  setTimeout(()=>document.getElementById('a_key').focus(),50);
+}
+function closeAddAccount(){document.getElementById('addModal').style.display='none';}
+function switchTab(which){
+  const single=which==='single';
+  document.getElementById('tabSingle').classList.toggle('active',single);
+  document.getElementById('tabBulk').classList.toggle('active',!single);
+  document.getElementById('singlePane').style.display=single?'block':'none';
+  document.getElementById('bulkPane').style.display=single?'none':'block';
+}
+async function submitAccount(){
+  const err=document.getElementById('a_err');
+  const key=document.getElementById('a_key').value.trim();
+  const email=document.getElementById('a_email').value.trim();
+  const password=document.getElementById('a_password').value;
+  const balance=document.getElementById('a_balance').value;
+  if(!key){err.textContent='API Key 不能为空';return;}
+  const payload={api_key:key};
+  if(email)payload.email=email;
+  if(password)payload.password=password;
+  if(balance!==''){
+    const num=Number(balance);
+    if(!Number.isFinite(num)){err.textContent='余额必须是数字';return;}
+    payload.balance=num;
+  }
+  err.textContent='';
+  let r;
+  try{
+    r=await fetch('/admin/accounts',{method:'POST',headers:hdr(),body:JSON.stringify(payload)});
+  }catch(e){err.textContent='网络错误，请重试';return;}
+  const d=await r.json().catch(()=>({}));
+  if(r.ok&&d.added){
+    toast('已添加账号');
+    closeAddAccount();
+    document.getElementById('a_key').value='';
+    document.getElementById('a_email').value='';
+    document.getElementById('a_password').value='';
+    document.getElementById('a_balance').value='';
+    tick();
+    return;
+  }
+  const msg=(d.errors&&d.errors[0]&&d.errors[0].error)
+    ||(d.error&&d.error.message)
+    ||(d.skipped?'API Key 已存在':'添加失败');
+  err.textContent=msg;
+}
+async function submitBulk(){
+  const err=document.getElementById('b_err');
+  const raw=document.getElementById('a_lines').value;
+  const accounts=[];const bad=[];
+  raw.split(/\r?\n/).forEach((line,i)=>{
+    const s=line.trim();if(!s)return;
+    try{
+      const obj=JSON.parse(s);
+      if(!obj||typeof obj!=='object'||Array.isArray(obj))throw 0;
+      accounts.push(obj);
+    }catch(e){bad.push('第 '+(i+1)+' 行不是合法 JSON');}
+  });
+  if(bad.length){err.textContent=bad.slice(0,3).join('；');return;}
+  if(!accounts.length){err.textContent='没有可导入的账号';return;}
+  err.textContent='';
+  let r;
+  try{
+    r=await fetch('/admin/accounts',{method:'POST',headers:hdr(),body:JSON.stringify({accounts})});
+  }catch(e){err.textContent='网络错误，请重试';return;}
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok){err.textContent=(d.error&&d.error.message)||'导入失败';return;}
+  const parts=[];
+  if(d.added)parts.push('添加 '+d.added+' 个');
+  if(d.skipped)parts.push('跳过重复 '+d.skipped+' 个');
+  if(d.errors&&d.errors.length)parts.push('失败 '+d.errors.length+' 个');
+  toast(parts.join('，')||'没有变化',!(d.errors&&d.errors.length));
+  if(d.errors&&d.errors.length){
+    err.textContent=d.errors.slice(0,5).map(e=>{
+      const where=(e.index===null||e.index===undefined)?'文件':'第 '+(e.index+1)+' 条';
+      return where+'：'+e.error;
+    }).join('；');
+  }
+  if(d.added){
+    tick();
+    if(!(d.errors&&d.errors.length)){closeAddAccount();document.getElementById('a_lines').value='';}
+  }
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAddAccount();});
 setInterval(()=>{if(GW)tick();},5000);
 window.addEventListener('resize',()=>{if(GW)tick();});
 async function loadModels(){
@@ -247,11 +424,22 @@ async function testChat(){
 }
 async function setStrategy(){
   const st=document.getElementById('strategy').value;
-  await fetch('/admin/strategy',{method:'POST',headers:hdr(),body:JSON.stringify({strategy:st})});
+  let r;
+  try{
+    r=await fetch('/admin/strategy',{method:'POST',headers:hdr(),body:JSON.stringify({strategy:st})});
+  }catch(e){toast('切换策略失败',false);return;}
+  if(!r.ok){toast('切换策略失败',false);return;}
+  toast('策略已切换');
   tick();
 }
 async function refreshBalances(){
-  await fetch('/admin/refresh-balance',{method:'POST',headers:hdr()});
+  let r;
+  try{
+    r=await fetch('/admin/refresh-balance',{method:'POST',headers:hdr()});
+  }catch(e){toast('刷新余额失败',false);return;}
+  if(!r.ok){toast('刷新余额失败',false);return;}
+  const d=await r.json().catch(()=>({}));
+  toast(d.started?'已开始刷新余额':'已有刷新任务在运行');
   setTimeout(tick,1500);
 }
 if(GW){document.getElementById('login').style.display='none';tick();loadModels();}

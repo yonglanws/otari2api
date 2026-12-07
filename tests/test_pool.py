@@ -150,6 +150,42 @@ class PoolTest(PoolTestBase):
         self.assertEqual(len(stats["series"]), 60)
         self.assertIn("strategy", stats["pool"])
 
+    def test_add_accounts_creates_missing_file(self):
+        cfg = dict(DEFAULTS)
+        cfg.update({
+            "accounts_path": os.path.join(self.tmp.name, "nested", "accounts.jsonl"),
+            "state_path": os.path.join(self.tmp.name, "state.json"),
+        })
+        pool = Pool(cfg)
+        result = pool.add_accounts([{"api_key": "otk_x", "email": "x@example.com"}])
+        self.assertEqual(result["added"], 1)
+        self.assertEqual(result["total"], 1)
+        self.assertTrue(os.path.exists(cfg["accounts_path"]))
+        self.assertEqual(pool.by_key["otk_x"]["email"], "x@example.com")
+
+    def test_add_accounts_handles_missing_trailing_newline(self):
+        pool = self.make_pool([])
+        with open(pool.cfg["accounts_path"], "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(account("a@x", "otk_a")))  # no trailing newline
+        result = pool.add_accounts([{"api_key": "otk_b"}])
+        self.assertEqual(result["added"], 1)
+        with open(pool.cfg["accounts_path"], encoding="utf-8") as fh:
+            lines = [line for line in fh.read().splitlines() if line.strip()]
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(json.loads(lines[0])["api_key"], "otk_a")
+        self.assertEqual(json.loads(lines[1])["api_key"], "otk_b")
+
+    def test_add_accounts_skips_duplicates_in_batch(self):
+        pool = self.make_pool([account("a@x", "otk_a")])
+        result = pool.add_accounts([
+            {"api_key": "otk_a"},
+            {"api_key": "otk_b"},
+            {"api_key": "otk_b"},
+        ])
+        self.assertEqual(result["added"], 1)
+        self.assertEqual(result["skipped"], 2)
+        self.assertEqual(result["total"], 2)
+
     def test_state_roundtrip_and_strategy_override(self):
         pool = self.make_pool([account("a@x", "otk_a")])
         pool.report("otk_a", 200)

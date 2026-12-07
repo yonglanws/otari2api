@@ -110,6 +110,82 @@ class ServerTest(unittest.TestCase):
                          {"strategy": "nope"}, token="test-admin-pass")
         self.assertEqual(status, 400)
 
+    def test_add_account_requires_auth(self):
+        status, _ = http("POST", self.base + "/admin/accounts",
+                         {"api_key": "otk_new"})
+        self.assertEqual(status, 401)
+
+    def test_add_account_appends_and_reloads(self):
+        status, body = http("POST", self.base + "/admin/accounts", {
+            "api_key": "otk_new",
+            "email": "new@example.com",
+            "password": "pw",
+            "balance": 2.5,
+        }, token="test-admin-pass")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["added"], 1)
+        self.assertEqual(data["total"], 3)
+        self.assertIn("otk_new", self.pool.by_key)
+        self.assertEqual(self.pool.state["otk_new"]["balance"], 2.5)
+        with open(self.cfg["accounts_path"], encoding="utf-8") as fh:
+            lines = [json.loads(line) for line in fh if line.strip()]
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(lines[-1]["api_key"], "otk_new")
+        status, body = http("GET", self.base + "/admin/stats", token="test-api-key")
+        self.assertEqual(len(json.loads(body)["rows"]), 3)
+
+    def test_add_account_duplicate_skipped(self):
+        status, body = http("POST", self.base + "/admin/accounts",
+                            {"api_key": "otk_0"}, token="test-api-key")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["added"], 0)
+        self.assertEqual(data["skipped"], 1)
+        self.assertEqual(data["total"], 2)
+
+    def test_add_account_validation_errors(self):
+        status, body = http("POST", self.base + "/admin/accounts",
+                            {"email": "no-key@example.com"}, token="test-api-key")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["added"], 0)
+        self.assertEqual(len(data["errors"]), 1)
+        self.assertEqual(data["total"], 2)
+
+        status, body = http("POST", self.base + "/admin/accounts",
+                            {"api_key": "otk_bad", "balance": "abc"},
+                            token="test-api-key")
+        data = json.loads(body)
+        self.assertEqual(data["added"], 0)
+        self.assertEqual(len(data["errors"]), 1)
+
+    def test_add_accounts_bulk_mixed(self):
+        status, body = http("POST", self.base + "/admin/accounts", {
+            "accounts": [
+                {"api_key": "otk_new1"},
+                {"api_key": "otk_0"},
+                {"email": "missing-key"},
+                {"api_key": "otk_new2", "balance": 1},
+            ],
+        }, token="test-admin-pass")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["added"], 2)
+        self.assertEqual(data["skipped"], 1)
+        self.assertEqual(len(data["errors"]), 1)
+        self.assertEqual(data["total"], 4)
+
+    def test_add_accounts_empty_list(self):
+        status, _ = http("POST", self.base + "/admin/accounts",
+                         {"accounts": []}, token="test-api-key")
+        self.assertEqual(status, 400)
+
+    def test_add_accounts_invalid_json(self):
+        status, _ = http("POST", self.base + "/admin/accounts",
+                         raw=b"{bad", token="test-api-key")
+        self.assertEqual(status, 400)
+
     def test_chat_requires_auth(self):
         status, _ = http("POST", self.base + "/v1/chat/completions", {"model": "m"})
         self.assertEqual(status, 401)

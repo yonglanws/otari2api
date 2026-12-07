@@ -67,8 +67,16 @@ class ConfigTest(unittest.TestCase):
         report = validate_config(cfg)
         self.assertTrue(any("selection_strategy" in item for item in report["errors"]))
 
+    def test_validate_requires_secrets(self):
+        cfg = load_config(self.path("missing.json"), env={})
+        report = validate_config(cfg)
+        self.assertTrue(any("api_key" in item for item in report["errors"]))
+        self.assertTrue(any("admin_password" in item for item in report["errors"]))
+
     def test_validate_warns_about_placeholder_secrets(self):
         cfg = load_config(self.path("missing.json"), env={})
+        cfg["api_key"] = "q"
+        cfg["admin_password"] = "change-me"
         report = validate_config(cfg)
         self.assertTrue(any("api_key" in item for item in report["warnings"]))
         self.assertTrue(any("admin_password" in item for item in report["warnings"]))

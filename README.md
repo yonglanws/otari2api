@@ -92,12 +92,13 @@ Key 池，对外只暴露一个 OpenAI 兼容端点。它主要解决三件事�
 ```bash
 mkdir -p data
 cp config.example.json data/gateway.json
-$EDITOR data/gateway.json          # 修改 api_key 和 admin_password
-cp /path/to/accounts.jsonl data/accounts.jsonl
+$EDITOR data/gateway.json          # 必须设置 api_key 和 admin_password
+cp /path/to/accounts.jsonl data/accounts.jsonl   # 可选，也可启动后在 WebUI 添加
 docker compose up -d --build
 ```
 
-浏览器打开 <http://localhost:8077/>，用 `admin_password` 登录。
+浏览器打开 <http://localhost:8077/>，用 `admin_password` 登录。`api_key` 和
+`admin_password` 为必填项，未设置时网关会拒绝启动。
 
 镜像已设置 `GW_ACCOUNTS=/data/accounts.jsonl`、`GW_STATE=/data/gateway_state.json`、
 `GW_CONFIG=/data/gateway.json`，compose 把 `./data` 挂载到 `/data`。环境变量优先级高于
@@ -124,7 +125,9 @@ python3 -m otari_gateway           # http://127.0.0.1:8077/
 {"email":"b@example.com","password":"...","api_key":"otk_..."}
 ```
 
-文件 mtime 变化时会自动重新加载，因此运行中可以直接增删 Key。
+文件 mtime 变化时会自动重新加载，因此运行中可以直接增删 Key。也可以在 WebUI 中
+「添加账号」：单个表单填写，或批量粘贴多行 JSON，写入后立即生效；重复的 `api_key`
+会被跳过，不会覆盖已有账号。
 
 ## 客户端调用
 
@@ -178,6 +181,7 @@ const client = new OpenAI({ baseURL: "http://localhost:8077/v1", apiKey: "..." }
 | `GET` | `/admin/stats` | 是 | Key 池明细、计数器、60 分钟序列、日志 |
 | `POST` | `/admin/strategy` | 是 | 切换选路策略（`{"strategy": "..."}`） |
 | `POST` | `/admin/refresh-balance` | 是 | 后台刷新余额 |
+| `POST` | `/admin/accounts` | 是 | 添加账号：单个对象或 `{"accounts": [...]}`，写入 `accounts.jsonl` |
 | `GET` | `/v1/models` | 是 | 上游模型列表（缓存 `cache_models_ttl`） |
 | `POST` | `/v1/chat/completions` | 是 | 聊天补全，支持流式 |
 | `POST` | `/v1/*` | 是 | 其它 JSON/multipart 端点透传 |
@@ -196,21 +200,29 @@ const client = new OpenAI({ baseURL: "http://localhost:8077/v1", apiKey: "..." }
 - Key 池明细：余额、状态、并发、权重、RPM、请求/错误计数、最后使用时间
 - 最近 80 条请求日志
 
-另外提供策略选择器（重启后仍生效）、手动刷新余额，以及聊天测试面板（可填
-conversation id 验证粘性）。token 保存在 `sessionStorage`，刷新页面无需重新登录；
-遇到 `401` 会自动弹出登录框。
+另外提供：
+
+- **添加账号**：单个表单（API Key 必填，邮箱/密码/余额可选）或批量导入（每行一个
+  JSON），写入 `accounts.jsonl` 后立即生效，重复 Key 自动跳过
+- **搜索过滤**：按邮箱 / Key / 状态即时筛选 Key 池
+- 策略选择器（重启后仍生效）、手动刷新余额、聊天测试面板（可填 conversation id
+  验证粘性）
+- 操作结果 toast 提示；token 保存在 `sessionStorage`，刷新页面无需重新登录，遇到
+  `401` 会自动弹出登录框
 
 ## 配置
 
-`gateway.json` 可选。优先级：**内置默认值 < `gateway.json` < 环境变量**。
-未知配置项会被忽略并记录警告；`proxy_rotate_on_fail` 为兼容旧配置保留但不再使用。
+`gateway.json` 可选：`api_key` / `admin_password` 也可以通过环境变量 `GW_KEY` /
+`GW_ADMIN_PASSWORD` 提供，但两者必须设置。优先级：**内置默认值 < `gateway.json` <
+环境变量**。未知配置项会被忽略并记录警告；`proxy_rotate_on_fail` 为兼容旧配置保留
+但不再使用。
 
 ### 服务与鉴权
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `api_key` | `q` | 客户端 Bearer token；占位值会触发警告 |
-| `admin_password` | `q` | WebUI 登录密码；也可作为 Bearer token |
+| `api_key` | （必填） | 客户端 Bearer token；未设置时拒绝启动，占位值会触发警告 |
+| `admin_password` | （必填） | WebUI 登录密码；也可作为 Bearer token；未设置时拒绝启动 |
 | `host` | `0.0.0.0` | 监听地址 |
 | `port` | `8077` | 监听端口 |
 | `max_body_bytes` | `67108864` | 请求体上限（64 MiB） |
@@ -372,14 +384,15 @@ python3 otari_batch_fast.py --limit 10 --pace 50
 ## 开发与测试
 
 ```bash
-python3 -m unittest discover -s tests -v   # 44 个测试，仅标准库
+python3 -m unittest discover -s tests -v   # 55 个测试，仅标准库
 python3 -m compileall otari_gateway tests  # 字节码编译检查
 python3 -m otari_gateway --check           # 配置/账号文件自检
 ```
 
 测试覆盖：配置优先级与校验、池选路与风险控制、会话 Key 提取、状态往返、代理轮换、
-HTTP 层（health、WebUI、管理鉴权、登录、策略、请求校验），以及针对本地假上游的完整
-代理链路（重试换 Key、错误透传、SSE 流式、模型缓存、`/v1/*` 通用透传）。
+HTTP 层（health、WebUI、管理鉴权、登录、策略、账号添加/批量导入、请求校验），以及
+针对本地假上游的完整代理链路（重试换 Key、错误透传、SSE 流式、模型缓存、`/v1/*`
+通用透传）。
 
 ## 免责声明
 

@@ -198,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_strategy()
         if path == "/admin/refresh-balance":
             return self._handle_refresh_balance()
+        if path == "/admin/accounts":
+            return self._handle_add_accounts()
         if path.startswith("/v1/"):
             return self._handle_v1(path)
         self.close_connection = True
@@ -235,6 +237,23 @@ class Handler(BaseHTTPRequestHandler):
                     BALANCE_LOCK.release()
             threading.Thread(target=run, daemon=True, name="balance-refresh").start()
         return self._send(200, {"started": started})
+
+    def _handle_add_accounts(self):
+        body = self._read_json()
+        if body is None:
+            return
+        if isinstance(body, dict) and isinstance(body.get("accounts"), list):
+            candidates = body["accounts"]
+        elif isinstance(body, list):
+            candidates = body
+        elif isinstance(body, dict):
+            candidates = [body]
+        else:
+            return self._send(400, {"error": {"message": "expected a JSON object or array"}})
+        if not candidates:
+            return self._send(400, {"error": {"message": "no accounts provided"}})
+        result = self.pool.add_accounts(candidates)
+        return self._send(200, {"ok": True, **result})
 
     def _handle_v1(self, path):
         cfg = self.cfg

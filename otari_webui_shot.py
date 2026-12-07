@@ -2,6 +2,7 @@
 """otari_webui_shot.py — screenshot the gateway WebUI after login."""
 import base64
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -11,6 +12,7 @@ from otari_waf import CDP, kill, launch  # noqa: E402
 
 PORT = 9333
 URL = "http://127.0.0.1:8077/"
+PASSWORD = os.environ.get("GW_ADMIN_PASSWORD", "")
 
 
 def main():
@@ -28,7 +30,8 @@ def main():
                      {"width": 1440, "height": 950, "deviceScaleFactor": 1, "mobile": False})
             time.sleep(2.5)
             cdp.call("Runtime.evaluate", {
-                "expression": "document.getElementById('pw').value='q'; login(); 'ok'",
+                "expression": "document.getElementById('pw').value="
+                              + json.dumps(PASSWORD) + "; login(); 'ok'",
                 "returnByValue": True})
             time.sleep(3)
             shot = cdp.call("Page.captureScreenshot", {"format": "png"})
