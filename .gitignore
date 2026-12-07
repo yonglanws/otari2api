@@ -4,14 +4,17 @@ progress.json
 pending_recover.txt
 gateway.json
 gateway_state.json
+gateway_state.json.tmp
 kami*.txt
 *.log
 *.png
+data/
 
 # python
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
 
 # editor
 .vscode/

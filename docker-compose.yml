@@ -5,9 +5,12 @@ services:
     ports:
       - "8077:8077"
     volumes:
-      - /vol1/1000/santai/otari:/data
+      # Put accounts.jsonl, gateway.json and gateway_state.json in ./data.
+      - ./data:/data
     environment:
-      GW_KEY: "q"
-      GW_ADMIN_PASSWORD: "q"
+      # The image already sets GW_ACCOUNTS/GW_STATE/GW_CONFIG to /data/*.
+      # Environment variables override gateway.json; uncomment to override here.
+      # GW_KEY: "change-me"
+      # GW_ADMIN_PASSWORD: "change-me"
       GW_BALANCE_REFRESH_MIN: "30"
     restart: unless-stopped
