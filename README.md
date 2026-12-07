@@ -397,3 +397,22 @@ HTTP 层（health、WebUI、管理鉴权、登录、策略、账号添加/批量
 ## 免责声明
 
 仅供研究与互操作性测试。请遵守目标服务的服务条款和当地法律，使用后果由你自行承担。
+
+## Turnstile-era pipeline (2026-12-08)
+
+otari switched AWS WAF -> Cloudflare Turnstile and rejects tokens minted from
+mainland-China egress IPs server-side. The WAF scripts are obsolete. The
+working pipeline drives a real Chrome on Xvfb through foreign clash exits with
+pure xdotool X11 input (no CDP):
+
+- `otari_xdo_runner.py` - N lanes (Xvfb display + long-lived Chrome + proxy
+  exit each). Detects the Turnstile widget via its orange Cloudflare logo
+  before clicking (clicking early hits the GitHub button), submits the form,
+  success = window title "Check your email". Rows -> xdo_signups.jsonl.
+- `otari_xdo_verify.py` - tails xdo_signups.jsonl, fetches the verification
+  mail from Graph, verifies, mints a key, appends accounts.jsonl.
+- `xdo_watchdog.sh` / `otari_credit_probe.sh` (deployed alongside) - watchdog
+  with PAUSED flag; credit probe that auto-resumes the full run if the
+  welcome-credit campaign ever returns.
+
+Note: otari stopped granting the $2 welcome credit at 2026-12-08 04:20 CST.
